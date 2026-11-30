@@ -1,11 +1,11 @@
 {
   "name": "react-smart-state",
-  "version": "1.1.5",
+  "version": "1.1.6-beta.0",
   "description": "Next generation local and global state management",
   "author": "Alen Toma",
   "license": "MIT",
   "repository": {
-    "type": "git", 
+    "type": "git",
     "url": "git+https://github.com/1-AlenToma/react-smart-state.git"
   },
   "source": "src/index.ts",
