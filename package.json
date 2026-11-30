@@ -30,7 +30,9 @@
     "build:esm": "tsc -p tsconfig.esm.json",
     "build": "rmdir /s /q dist && npm run build:cjs && npm run build:esm",
     "start": "npm run build && cd example && npm run start",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "publish-beta": "npm run build && npm publish --tag beta",
+    "publish-release": "npm run build && npm publish"
   },
   "peerDependencies": {
     "react": "*"
