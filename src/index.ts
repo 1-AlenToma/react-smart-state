@@ -1,6 +1,7 @@
 import { clone, getItem, getValueByPath, isArray, isSame, keys, newId, reactEffect, reactRef, reactState, refCondition, SmartStateError, toObject, updater, valid } from "./methods";
 import { EventTrigger, FastList, ObservableArray } from "./objects";
 import { CreateItem, IEventTrigger, ISingleObject, ISingleValue, LocalStateManagment, NestedKeyOf, PrimitiveTypes, ReturnState, SmartStateInstanceNames, WidenLiteral } from "./types";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 export * from "./methods";
 export * from "./types";
 export * from "./objects";
@@ -25,65 +26,90 @@ class Create<T extends object> {
     }
 
     resetState() {
-        if (this.getEvent().stateType == "Global")
+        if (this.getEvent().stateType === "Global")
             throw SmartStateError("resetState is not implemented in globalState, only on local state", { code: "resetState" });
         return this.getEvent().resetState?.();
     }
 
     hook(...keys: NestedKeyOf<T>[]) {
-        try {
-            let id = refCondition<string>(newId).value;
-            let mappedKeys = refCondition(() => toObject(true, ...keys)).value
-            let [state, setState] = reactState({});
-            let hookSettings = refCondition(() => ({ on: undefined as ((item: any) => boolean) | undefined })).value;
+        let id = refCondition<string>(newId).value;
+        const conditionRef = useRef<((item: T) => boolean) | undefined>(undefined);
+        const versionRef = useRef(0);
+        const prevStateRef = useRef<Record<string, any>>({});
+
+        const subscribe = useCallback((onStoreChange: () => void) => {
+            const mappedKeys = toObject(true, ...keys);
             this.getEvent().add(id, {
-                func: items => {
-                    let newState = this.getEvent().hasChange(items, state);
-                    const update = newState.hasChanges && (!hookSettings.on || hookSettings.on(this));
-                    if (update)
-                        setState({ ...newState.parentState });
+                func: (items) => {
+                    const newState = this.getEvent().hasChange(items, prevStateRef.current);
+                    const shouldUpdate =
+                        newState.hasChanges &&
+                        (!conditionRef.current || conditionRef.current(this as unknown as T));
+
+                    if (shouldUpdate) {
+                        prevStateRef.current = { ...newState.parentState };
+                        versionRef.current += 1; // Increment snapshot so React triggers a re-render
+                        onStoreChange();
+                    }
                 },
-                keys: mappedKeys
-            }, state);
+                keys: mappedKeys,
+            }, prevStateRef.current);
 
-            reactEffect(() => {
-                return () => this.getEvent().remove(id);
-            }, [])
+            return () => this.getEvent().remove(id);
+        }, [this, keys.join(".")]);
 
-            return {
-                on: (fn: (item) => boolean) => {
-                    hookSettings.on = fn;
-                    return this as any;
-                }
-            }
-        } catch (e) {
-            throw SmartStateError(e, { code: "hook", details: keys });
-        }
+        // Returning a primitive version number guarantees Object.is() works cleanly
+        const getSnapshot = useCallback(() => versionRef.current, []);
+
+        useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+        return {
+            on: (fn: (item: T) => boolean) => {
+                conditionRef.current = fn;
+                return this;
+            },
+        };
     }
 
     useComputed<B>(fn: (item: T, currentValue?: T) => B, ...keys: NestedKeyOf<T>[]) {
-        try {
-            let id = refCondition<string>(newId).value;
-            let mappedKeys = refCondition(() => toObject(true, ...keys)).value
-            let [state, setState] = reactState(fn(this as any, undefined));
+        // 1. Keep latest fn and cached snapshot in refs so subscribe/getSnapshot stay stable
+        let id = refCondition<string>(newId).value;
+        const fnRef = useRef(fn);
+        fnRef.current = fn;
 
+        const cache = useRef<{ initialized: boolean; value: B }>({
+            initialized: false,
+            value: undefined as B,
+        });
+
+        // 2. Define how React subscribes to your event system
+        const subscribe = useCallback((onStoreChange: () => void) => {
+            const mappedKeys = toObject(true, ...keys);
             this.getEvent().add(id, {
                 func: () => {
-                    let newValue = fn(this as any, state);
-                    if (newValue !== state)
-                        setState(newValue);
+                    const nextValue = fnRef.current(this as unknown as T, cache.current.value);
+                    if (!Object.is(nextValue, cache.current.value)) {
+                        cache.current.value = nextValue;
+                        onStoreChange(); // Tell React to re-render
+                    }
                 },
-                keys: mappedKeys
-            }, state);
+                keys: mappedKeys,
+            }, cache.current.value);
 
-            reactEffect(() => {
-                return () => this.getEvent().remove(id);
-            }, [])
+            // React calls this cleanup automatically on unmount or re-subscribe
+            return () => this.getEvent().remove(id);
+        }, [this, keys.join(".")]);
 
-            return state as B;
-        } catch (e) {
-            throw SmartStateError(e, { code: "useComputed", details: keys });
-        }
+        // 3. Define how React reads the current value synchronously
+        const getSnapshot = useCallback(() => {
+            if (!cache.current.initialized) {
+                cache.current.value = fnRef.current(this as unknown as T, undefined);
+                cache.current.initialized = true;
+            }
+            return cache.current.value;
+        }, []);
+
+        return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
     }
 
     useEffect(fn: Function, ...keys: NestedKeyOf<T>[]) {
@@ -135,47 +161,61 @@ class Create<T extends object> {
     }
 
     localBind(path: NestedKeyOf<T>) {
-        try {
-            const [state, setState] = reactState();
-            const id = refCondition(newId).value;
-            const hookSettings = refCondition(() => ({ on: undefined as ((item: any) => boolean) | undefined })).value;
-            const mappedKeys = refCondition(() => toObject(true, path)).value;
-            if (!this.getEvent().localBindedEvents.has(path)) {
-                this.getEvent().localBindedEvents.set(path, new FastList<boolean>());
+        let id = refCondition<string>(newId).value;
+        const conditionRef = useRef<((item: T) => boolean) | undefined>(undefined);
+        const versionRef = useRef(0);
+        const prevStateRef = useRef<Record<string, any>>({});
+
+        const subscribe = useCallback((onStoreChange: () => void) => {
+            const mappedKeys = toObject(true, path);
+            const events = this.getEvent();
+
+            // Safe side-effect: runs inside subscribe, NOT during render
+            if (!events.localBindedEvents.has(path)) {
+                events.localBindedEvents.set(path, new FastList<boolean>());
                 this.bind(path);
             }
-            this.getEvent().localBindedEvents.get(path).set(id, true);
-            this.getEvent().add(id, {
+            events.localBindedEvents.get(path)!.set(id, true);
+
+            events.add(id, {
                 func: (items) => {
-                    let newState = this.getEvent().hasChange(items, state);
-                    const update = newState.hasChanges && (!hookSettings.on || hookSettings.on(this));
-                    if (update)
-                        setState({ ...newState.parentState });
+                    const newState = events.hasChange(items, prevStateRef.current);
+                    const shouldUpdate =
+                        newState.hasChanges &&
+                        (!conditionRef.current || conditionRef.current(this as unknown as T));
+
+                    if (shouldUpdate) {
+                        prevStateRef.current = { ...newState.parentState };
+                        versionRef.current += 1;
+                        onStoreChange();
+                    }
                 },
                 keys: mappedKeys,
-                type: "Path"
-            }, state);
+                type: "Path",
+            }, prevStateRef.current);
 
-            reactEffect(() => {
-                return () => {
-                    this.getEvent().remove(id);
-                    this.getEvent().localBindedEvents.get(path)?.delete(id)
-                    if (!this.getEvent().localBindedEvents.get(path)?.hasValue) {
-                        this.getEvent().localBindedEvents.delete(path);
-                        this.unbind(path);
-                    }
+            // Guaranteed cleanup
+            return () => {
+                events.remove(id);
+                const pathEvents = events.localBindedEvents.get(path);
+                pathEvents?.delete(id);
+                if (!pathEvents?.hasValue) {
+                    events.localBindedEvents.delete(path);
+                    this.unbind(path);
                 }
-            }, []);
+            };
+        }, [this, path]);
 
-            return {
-                on: (fn: (item) => boolean) => {
-                    hookSettings.on = fn;
-                    return this as any;
-                }
-            }
-        } catch (e) {
-            throw SmartStateError(e, { code: "localBind", details: path });
-        }
+        const getSnapshot = useCallback(() => versionRef.current, []);
+
+        useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+        return {
+            on: (fn: (item: T) => boolean) => {
+                conditionRef.current = fn;
+                return this;
+            },
+        };
     }
 
 
@@ -478,8 +518,12 @@ class StateBuilder<T extends object> {
         }, [update.value])
 
         reactEffect(() => {
-            $this.initilized.getEvent().isMounted = true;
-        }, [])
+            const events = $this.initilized.getEvent();
+            events.isMounted = true;
+            return () => {
+                events.isMounted = false;
+            };
+        }, [$this.initilized]);
 
         $this.initilized.getEvent().resetState = () => {
             stateItem.setValue(undefined);

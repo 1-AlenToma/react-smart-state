@@ -5,7 +5,7 @@
   "author": "Alen Toma",
   "license": "MIT",
   "repository": {
-    "type": "git",
+    "type": "git", 
     "url": "git+https://github.com/1-AlenToma/react-smart-state.git"
   },
   "source": "src/index.ts",

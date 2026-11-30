@@ -38,7 +38,7 @@ export class EventTrigger implements IEventTrigger {
     waitingEvents: IFastList<{ event: EventItem, items: IFastList<WaitngItem> }> = new FastList();
     addedPaths: IFastList<string> = new FastList();
     localBindedEvents: IFastList<IFastList<boolean>, string> = new FastList();
-    speed?: number = 2;
+    speed?: number;
     stateType: StateType;
     batching: IFastList<Function, number> = new FastList<Function, number>();
     seen: WeakMap<any, any> = new WeakMap();
@@ -93,7 +93,7 @@ export class EventTrigger implements IEventTrigger {
     }
 
 
-    async triggerSavedChanges() {
+    triggerSavedChanges() {
         clearTimeout(this.timer); // Proper debouncing
         if (this.batching.size > 0)
             return;
@@ -120,7 +120,7 @@ export class EventTrigger implements IEventTrigger {
         });
     }
 
-    async trigger(event: { eventId: string, event: EventItem }, key: string, oldValue: any, newValue: any) {
+    trigger(event: { eventId: string, event: EventItem }, key: string, oldValue: any, newValue: any) {
         const { eventId, event: evt } = event;
 
         const waitingItems = (this.waitingEvents.has(eventId) ? this.waitingEvents.get(eventId) : this.waitingEvents.set(eventId, {
@@ -131,16 +131,16 @@ export class EventTrigger implements IEventTrigger {
         waitingItems.set(key, { key, oldValue, newValue });
         if (this.batching.size > 0)
             return;
-        await this.triggerSavedChanges();
+        this.triggerSavedChanges();
     }
 
-    async onChange(key: string, { oldValue, newValue }, fromBind: boolean = false) {
+    onChange(key: string, { oldValue, newValue }, fromBind: boolean = false) {
         try {
             // if the child of the hooked key is changes, then hook should still trigger if there is a hook for it
             //   const parts = key.split(".");
             for (const [eventId, event] of this.events) {
                 if ((event.keys.AllKeys && !this.hardIgnoreKeys[key] && (event.type == "Path" || !fromBind)) || (event.keys[key] || event.keys[key + "."])) {
-                    await this.trigger({ eventId, event }, key, oldValue, newValue);
+                    this.trigger({ eventId, event }, key, oldValue, newValue);
                 }
 
                 // Traverse up the key chain: "a.b.c" → "a.b" → "a"
@@ -246,7 +246,7 @@ export class FastList<T, Key extends string | number | symbol = string> implemen
         if (!(key in this.items)) {
             this.length++;
             this.invalidateCache();
-        }
+        } else this.cachedValues = undefined;
 
         this.items[key] = value;
         return value;
