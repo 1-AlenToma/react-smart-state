@@ -48,12 +48,12 @@ After building a state, you can use these instance methods:
 
 | Method / Prop | Description |
 |---------------|-------------|
-| `bind(path)` | Globally binds ignored sub-properties to track changes. |
+| `useBind(path)` | Globally binds ignored sub-properties to track changes. |
 | `unbind(path)` | Unbinds a previously bound property. |
 | `batch(fn: () => void | Promise<void>)` | Batches state changes and defers triggers. Handles async too. |
-| `localBind(path)` | Binds sub-properties only within the current component that is ignored. |
-| `hook(path)` | Hooks into property changes reactively. |
-| `hook().on(conditionFn)` | Conditionally triggers updates based on a function. Example: `hook("count").on(x => x.count > 5)` |
+| `useLocalBind(path)` | Binds sub-properties only within the current component that is ignored. |
+| `useHook(path)` | Hooks into property changes reactively. |
+| `useHook().on(conditionFn)` | Conditionally triggers updates based on a function. Example: `useHook("count").on(x => x.count > 5)` |
 | `useEffect(fn, ...keys)` | Runs a callback when a specific state key changes. |
 | `useComputed(fn, ...keys)` | Returns a reactive computed value based on keys. |
 | `resetState()` | Resets the local state to its original values. if onInit is set, it will also trigger it |
@@ -71,7 +71,7 @@ const globalState = buildState({
 }).timeout(undefined).globalBuild();
 
 const Counter = () => {
-  globalState.hook("counter")
+  globalState.useHook("counter")
   const state = buildState({
     localCount: 0,
     nested: { value: 0 }
@@ -126,10 +126,10 @@ await state.batch(async () => {
 // components only updates once, after the batch is done
 ```
 
-### `hook().on`
+### `useHook().on`
 
 ```ts
-state.hook("value").on(v => v.value > 10);
+state.useHook("value").on(v => v.value > 10);
 ```
 
 ### PrimitiveValue and PrimitiveObject

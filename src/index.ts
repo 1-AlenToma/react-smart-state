@@ -31,7 +31,7 @@ class Create<T extends object> {
         return this.getEvent().resetState?.();
     }
 
-    hook(...keys: NestedKeyOf<T>[]) {
+    useHook(...keys: NestedKeyOf<T>[]) {
         let id = refCondition<string>(newId).value;
         const conditionRef = useRef<((item: T) => boolean) | undefined>(undefined);
         const versionRef = useRef(0);
@@ -160,7 +160,7 @@ class Create<T extends object> {
         return this;
     }
 
-    localBind(path: NestedKeyOf<T>) {
+    useLocalBind(path: NestedKeyOf<T>) {
         let id = refCondition<string>(newId).value;
         const conditionRef = useRef<((item: T) => boolean) | undefined>(undefined);
         const versionRef = useRef(0);
@@ -173,7 +173,7 @@ class Create<T extends object> {
             // Safe side-effect: runs inside subscribe, NOT during render
             if (!events.localBindedEvents.has(path)) {
                 events.localBindedEvents.set(path, new FastList<boolean>());
-                this.bind(path);
+                this.useBind(path);
             }
             events.localBindedEvents.get(path)!.set(id, true);
 
@@ -219,7 +219,7 @@ class Create<T extends object> {
     }
 
 
-    bind(path: NestedKeyOf<T>, autoUnbind?: boolean, rebind?: boolean) {
+    useBind(path: NestedKeyOf<T>, autoUnbind?: boolean, rebind?: boolean) {
         try {
             if (!this.getEvent().addedPaths.has(path) || rebind) {
                 this.getEvent().addedPaths.set(path, path);
@@ -265,7 +265,7 @@ class Create<T extends object> {
                 }, []);
             }
         } catch (e) {
-            throw SmartStateError(e, { code: "bind", details: path });
+            throw SmartStateError(e, { code: "useBind", details: path });
         }
         return this;
     }
@@ -359,7 +359,7 @@ class Create<T extends object> {
                                     if (parentItem.getEvent().addedPaths.hasValue)
                                         parentItem.getEvent().addedPaths.keys.forEach((addedKey: NestedKeyOf<T>) => {
                                             if (addedKey.startsWith(pKey + ".") || addedKey === pKey) {
-                                                parentItem.bind(addedKey, false, true);
+                                                parentItem.useBind(addedKey, false, true);
                                             }
                                         });
                                 }
@@ -531,16 +531,16 @@ class StateBuilder<T extends object> {
         }
 
         // Hook into React render cycle
-        $this.initilized.hook();
+        $this.initilized.useHook();
 
         // Rebind specified keys
         for (let key of $this.bindKeys) {
-            $this.initilized.bind(key, true);
+            $this.initilized.useBind(key, true);
         }
 
         // Rebind keys locally
         for (let key of $this.localBindKeys) {
-            $this.initilized.localBind(key);
+            $this.initilized.useLocalBind(key);
         }
 
         return $this.initilized as any as ReturnState<T> & LocalStateManagment<T> & T;
@@ -584,9 +584,6 @@ export const PrimitiveValue = <
     state.setValue = (newValue) => {
         state.value = (typeof newValue === "function" ? (newValue as (prev) => any)(state.value) : newValue)
     };
-
-
-
     return [state.value, state.setValue] as const;
 };
 

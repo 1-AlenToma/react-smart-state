@@ -108,7 +108,7 @@ export type ReactSmartStateInstanceItems = {
 
 export type IPrivateCreate<T extends object> = {
     getEvent(): IEventTrigger;
-    bind(path: NestedKeyOf<T>, autoUnbind?: boolean, rebind?: boolean): Omit<ReturnState<T>, "bind"> & IPrivateCreate<T>;
+    useBind(path: NestedKeyOf<T>, autoUnbind?: boolean, rebind?: boolean): Omit<ReturnState<T>, "useBind"> & IPrivateCreate<T>;
 } & ReactSmartStateInstanceItems;
 
 
@@ -159,7 +159,7 @@ export type ReturnState<T extends object> = {
      * @param keys - Keys to track for changes.
      * @returns An object with an `.on()` method to register a listener.
      */
-    hook(...keys: NestedKeyOf<T>[]): {
+    useHook(...keys: NestedKeyOf<T>[]): {
         /**
          * Subscribes to change events when any of the specified keys change.
          * 
@@ -185,7 +185,7 @@ export type ReturnState<T extends object> = {
      * @param path - The full property path to bind.
      * @param autoUnbind will use react.useffect to unbind the key
      */
-    bind(path: NestedKeyOf<T>, autoUnbind?: boolean): ReturnState<T>;
+    useBind(path: NestedKeyOf<T>, autoUnbind?: boolean): ReturnState<T>;
 
     /**
      * Removes a previously bound event listener on the given path.
@@ -201,7 +201,7 @@ export type ReturnState<T extends object> = {
      * @param path - The full property path to bind.
      * @returns An object with `.on()` method for subscribing.
      */
-    localBind(path: NestedKeyOf<T>): {
+    useLocalBind(path: NestedKeyOf<T>): {
         /**
          * Subscribes to the locally scoped event.
          * 
