@@ -226,7 +226,7 @@ class Create<T extends object> {
                 let item = this;
                 let key = path.split(".").reverse()[0];
                 for (let p of path.split(".")) {
-                    if (typeof item[p] === "object") {
+                    if (item !== null && typeof item[p] === "object") {
                         item = item[p];
                     } else break;
                 }

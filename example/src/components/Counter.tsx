@@ -96,7 +96,7 @@ const globalStore = buildState<{
   const renderCount = React.useRef(0);
   renderCount.current += 1;
 
-  globalStore.hook("unrelatedField");
+  globalStore.useHook("unrelatedField");
 
   return (
     <div style={{ padding: 8, border: "1px solid #ccc", marginTop: 8 }}>
@@ -165,7 +165,7 @@ function StoreTestBench({ label }: { label: string }) {
   const testNullNestedSafety = () => {
     try {
       state.nested.user = null;
-      state.bind("nested.user.name" as any);
+      state.useBind("nested.user.name" as any);
       state.unbind("nested.user.name" as any);
       state.nested.user = { name: "Recovered" };
       log("Null nested path bind/unbind succeeded without TypeError");
